@@ -1,407 +1,317 @@
+// ============================================================
+// KOPI BANUA ETALASE
+// ============================================================
 
-document.addEventListener("DOMContentLoaded", function () {
+const KUNCI_PESANAN = "pesananKopiBanua";
+const KUNCI_PRODUK = "produkKopiBanua";
 
-    const gridMenu = document.querySelector(".grid-menu");
-    const filterButtons = document.querySelectorAll("[data-kategori]");
-    const cariMenu = document.getElementById("cari-menu");
-    const urutkan = document.getElementById("urutkan");
+// Data menu bawaan jika belum ada di localStorage atau data.js
+const menuBawaan = [
+  { nama: "Kopi Susu Gula Aren", kategori: "Kopi", harga: 18000, deskripsi: "Espresso robusta Pengaron dengan susu segar dan gula aren asli." },
+  { nama: "Americano Panas", kategori: "Kopi", harga: 15000, deskripsi: "Seduhan robusta murni dengan rasa kuat dan aroma khas." },
+  { nama: "Teh Tarik", kategori: "Non-Kopi", harga: 14000, deskripsi: "Teh hitam pilihan dicampur susu kental manis yang lembut." },
+  { nama: "Es Jeruk Peras", kategori: "Non-Kopi", harga: 12000, deskripsi: "Perasan jeruk segar pelepas dahaga." },
+  { nama: "Roti Bakar Srikaya", kategori: "Camilan", harga: 16000, deskripsi: "Roti panggang hangat dengan selai srikaya khas Banjar." },
+  { nama: "Wadai Bingka Kentang", kategori: "Camilan", harga: 10000, deskripsi: "Kue tradisional Banjar berbahan kentang yang lembut dan gurih." }
+];
 
-    const pilihMenu = document.getElementById("pilih-menu");
-    const jumlahInput = document.getElementById("jumlah");
-    const perkiraanTotal = document.getElementById("perkiraan-total");
+// --- FUNGSI BANTU ---
+function formatRupiah(angka) {
+  return "Rp " + Number(angka || 0).toLocaleString("id-ID");
+}
 
-    const formPesan = document.getElementById("form-pesan");
-    const pesanGalat = document.getElementById("pesan-galat");
-    const pesanSukses = document.getElementById("pesan-sukses");
+function ambilMenu() {
+  const dariStorage = JSON.parse(localStorage.getItem(KUNCI_PRODUK));
+  if (Array.isArray(dariStorage) && dariStorage.length > 0) {
+    return dariStorage;
+  }
+  if (typeof daftarMenu !== "undefined" && Array.isArray(daftarMenu)) {
+    return daftarMenu;
+  }
+  return menuBawaan;
+}
 
-    const tabelBody = document.querySelector("#tabel-pesanan tbody");
-    const totalSemua = document.getElementById("total-semua");
-    const jumlahPesanan = document.getElementById("jumlah-pesanan");
-    const tabelKosong = document.querySelector(".tabel-kosong");
+// Selalu baca data TERBARU dari localStorage agar status dari Admin tidak tertimpa
+function ambilPesanan() {
+  return JSON.parse(localStorage.getItem(KUNCI_PESANAN)) || [];
+}
 
-    const tombolKosongkan = document.getElementById("kosongkan");
+function simpanPesanan(daftar) {
+  localStorage.setItem(KUNCI_PESANAN, JSON.stringify(daftar));
+}
 
-    let kategoriAktif = "semua";
+// --- 1. TEMA GELAP / TERANG ---
+const tombolTema = document.querySelector(".tombol-tema");
+if (tombolTema) {
+  const temaTersimpan = localStorage.getItem("temaEtalase");
+  if (temaTersimpan === "gelap") {
+    document.body.classList.add("gelap");
+    tombolTema.innerHTML = '<span aria-hidden="true">☀</span>';
+  }
 
-    const formatRupiah = function (angka) {
-        return new Intl.NumberFormat("id-ID", {
-            style: "currency",
-            currency: "IDR",
-            maximumFractionDigits: 0
-        }).format(angka);
+  tombolTema.addEventListener("click", function () {
+    const jadiGelap = document.body.classList.toggle("gelap");
+    localStorage.setItem("temaEtalase", jadiGelap ? "gelap" : "terang");
+    tombolTema.innerHTML = jadiGelap
+      ? '<span aria-hidden="true">☀</span>'
+      : '<span aria-hidden="true">☾</span>';
+  });
+}
+
+// --- 2. MENU NAVIGASI MOBILE ---
+const tombolMenu = document.querySelector(".tombol-menu");
+const menuUtama = document.querySelector("#menu-utama");
+if (tombolMenu && menuUtama) {
+  tombolMenu.addEventListener("click", function () {
+    const terbuka = menuUtama.classList.toggle("terbuka");
+    tombolMenu.setAttribute("aria-expanded", String(terbuka));
+  });
+}
+
+// --- 3. TAMPILAN MENU, FILTER, PENCARIAN & URUTAN ---
+const gridMenu = document.querySelector(".grid-menu");
+const menuKosong = document.querySelector(".menu-kosong");
+const tombolFilter = document.querySelectorAll(".filter button");
+const inputCari = document.querySelector("#cari-menu");
+const selectUrutkan = document.querySelector("#urutkan");
+const selectPilihMenu = document.querySelector("#pilih-menu");
+
+let kategoriAktif = "semua";
+
+function isiPilihanMenu() {
+  if (!selectPilihMenu) return;
+  const nilaiLama = selectPilihMenu.value;
+  const daftar = ambilMenu();
+
+  selectPilihMenu.innerHTML = '<option value="">-- Pilih Menu --</option>';
+  daftar.forEach(function (item) {
+    const opsi = document.createElement("option");
+    opsi.value = item.nama;
+    opsi.textContent = `${item.nama} - ${formatRupiah(item.harga)}`;
+    selectPilihMenu.appendChild(opsi);
+  });
+
+  if (nilaiLama) {
+    selectPilihMenu.value = nilaiLama;
+  }
+}
+
+function tampilkanMenu() {
+  if (!gridMenu) return;
+  const kataKunci = (inputCari ? inputCari.value : "").trim().toLowerCase();
+  const urutan = selectUrutkan ? selectUrutkan.value : "bawaan";
+
+  let hasil = ambilMenu().filter(function (item) {
+    const cocokKategori = kategoriAktif === "semua" || item.kategori === kategoriAktif;
+    const cocokCari = item.nama.toLowerCase().includes(kataKunci);
+    return cocokKategori && cocokCari;
+  });
+
+  if (urutan === "termurah") {
+    hasil.sort((a, b) => a.harga - b.harga);
+  } else if (urutan === "termahal") {
+    hasil.sort((a, b) => b.harga - a.harga);
+  }
+
+  gridMenu.innerHTML = "";
+
+  if (hasil.length === 0) {
+    if (menuKosong) menuKosong.hidden = false;
+    return;
+  }
+
+  if (menuKosong) menuKosong.hidden = true;
+
+  hasil.forEach(function (item) {
+    const kartu = document.createElement("article");
+    kartu.className = "kartu-menu";
+    kartu.innerHTML = `
+      <span class="kategori">${item.kategori}</span>
+      <h3>${item.nama}</h3>
+      <p>${item.deskripsi || "Menu pilihan dari Kopi Banua."}</p>
+      <p class="harga">${formatRupiah(item.harga)}</p>
+    `;
+    gridMenu.appendChild(kartu);
+  });
+}
+
+tombolFilter.forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    tombolFilter.forEach(function (b) {
+      b.classList.remove("aktif");
+      b.setAttribute("aria-pressed", "false");
+    });
+    btn.classList.add("aktif");
+    btn.setAttribute("aria-pressed", "true");
+    kategoriAktif = btn.dataset.kategori;
+    tampilkanMenu();
+  });
+});
+
+if (inputCari) inputCari.addEventListener("input", tampilkanMenu);
+if (selectUrutkan) selectUrutkan.addEventListener("change", tampilkanMenu);
+
+// --- 4. FORM PEMESANAN ---
+const formPesan = document.querySelector("#form-pesan");
+const inputNama = document.querySelector("#nama");
+const inputWa = document.querySelector("#wa");
+const inputJumlah = document.querySelector("#jumlah");
+const inputCatatan = document.querySelector("#catatan");
+const perkiraanTotal = document.querySelector("#perkiraan-total");
+const pesanGalat = document.querySelector("#pesan-galat");
+const pesanSukses = document.querySelector("#pesan-sukses");
+
+function hitungPerkiraan() {
+  if (!selectPilihMenu || !inputJumlah || !perkiraanTotal) return 0;
+  const menuDipilih = ambilMenu().find((m) => m.nama === selectPilihMenu.value);
+  const jumlah = Number(inputJumlah.value) || 0;
+  const total = menuDipilih ? menuDipilih.harga * jumlah : 0;
+  perkiraanTotal.textContent = formatRupiah(total);
+  return total;
+}
+
+if (selectPilihMenu) selectPilihMenu.addEventListener("change", hitungPerkiraan);
+if (inputJumlah) inputJumlah.addEventListener("input", hitungPerkiraan);
+
+if (formPesan) {
+  formPesan.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (pesanGalat) pesanGalat.hidden = true;
+    if (pesanSukses) pesanSukses.hidden = true;
+
+    const nama = inputNama.value.trim();
+    const wa = inputWa.value.trim();
+    const menu = selectPilihMenu.value;
+    const jumlah = Number(inputJumlah.value);
+    const caraEl = document.querySelector('input[name="cara"]:checked');
+    const cara = caraEl ? caraEl.value : "Ambil di kedai";
+    const catatan = inputCatatan ? inputCatatan.value.trim() : "";
+
+    const galat = [];
+    if (nama.length < 3) galat.push("Nama minimal 3 huruf.");
+    if (!/^08[0-9]{8,11}$/.test(wa)) galat.push("Nomor WhatsApp harus diawali 08 (10–13 digit).");
+    if (!menu) galat.push("Silakan pilih menu terlebih dahulu.");
+    if (jumlah < 1 || jumlah > 20) galat.push("Jumlah pesanan antara 1 sampai 20.");
+
+    if (galat.length > 0) {
+      if (pesanGalat) {
+        pesanGalat.innerHTML = galat.join("<br>");
+        pesanGalat.hidden = false;
+      }
+      return;
+    }
+
+    const total = hitungPerkiraan();
+    const sekarang = new Date();
+    const waktu = sekarang.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+
+    const pesananBaru = {
+      id: Date.now(),
+      waktu: waktu,
+      nama: nama,
+      wa: wa,
+      menu: menu,
+      jumlah: jumlah,
+      cara: cara,
+      catatan: catatan,
+      total: total,
+      status: "Baru"
     };
 
-    // DATA RIWAYAT PESANAN
-    function ambilPesanan() {
-        try {
-            const data = JSON.parse(
-                localStorage.getItem("pesananKopiBanua")
-            );
-
-            return Array.isArray(data) ? data : [];
-        } catch (error) {
-            return [];
-        }
-    }
-
-    let riwayatPesanan = ambilPesanan();
-
-    function simpanPesanan() {
-        localStorage.setItem(
-            "pesananKopiBanua",
-            JSON.stringify(riwayatPesanan)
-        );
-    }
-
-    // MENAMPILKAN MENU
-    function tampilkanMenu() {
-
-        const kataKunci = cariMenu.value.toLowerCase();
-
-        let hasil = daftarMenu.filter(function (menu) {
-
-            const cocokKategori =
-                kategoriAktif === "semua" ||
-                menu.kategori === kategoriAktif;
-
-            const cocokPencarian =
-                menu.nama.toLowerCase().includes(kataKunci) ||
-                menu.deskripsi.toLowerCase().includes(kataKunci);
-
-            return cocokKategori && cocokPencarian;
-        });
-
-        if (urutkan.value === "termurah") {
-            hasil.sort((a, b) => a.harga - b.harga);
-        }
-
-        if (urutkan.value === "termahal") {
-            hasil.sort((a, b) => b.harga - a.harga);
-        }
-
-        gridMenu.innerHTML = "";
-
-        document.querySelector(".menu-kosong").hidden =
-            hasil.length !== 0;
-
-        hasil.forEach(function (menu) {
-
-            const kartu = document.createElement("article");
-            kartu.className = "kartu-menu";
-
-            const gambar = document.createElement("img");
-            gambar.src = menu.gambar;
-            gambar.alt = menu.nama;
-            gambar.loading = "lazy";
-
-            gambar.onerror = function () {
-                gambar.alt = "Gambar tidak ditemukan: " + menu.nama;
-                gambar.classList.add("gambar-error");
-            };
-
-            const isi = document.createElement("div");
-            isi.className = "isi-menu";
-
-            const kategori = document.createElement("span");
-            kategori.className = "kategori-menu";
-            kategori.textContent = menu.kategori;
-
-            const judul = document.createElement("h3");
-            judul.textContent = menu.nama;
-
-            const deskripsi = document.createElement("p");
-            deskripsi.textContent = menu.deskripsi;
-
-            const harga = document.createElement("h4");
-            harga.textContent = formatRupiah(menu.harga);
-
-            const tombol = document.createElement("button");
-            tombol.type = "button";
-            tombol.className = "tombol tombol-utama";
-            tombol.textContent = "Pesan Sekarang";
-
-            tombol.addEventListener("click", function () {
-                pilihMenu.value = String(menu.id);
-                hitungTotal();
-
-                document.getElementById("pesan").scrollIntoView({
-                    behavior: "smooth"
-                });
-            });
-
-            isi.append(kategori, judul, deskripsi, harga, tombol);
-            kartu.append(gambar, isi);
-            gridMenu.appendChild(kartu);
-        });
-    }
-
-    // FILTER KATEGORI
-    filterButtons.forEach(function (tombol) {
-
-        tombol.addEventListener("click", function () {
-
-            kategoriAktif = tombol.dataset.kategori;
-
-            filterButtons.forEach(function (btn) {
-                btn.classList.remove("aktif");
-                btn.setAttribute("aria-pressed", "false");
-            });
-
-            tombol.classList.add("aktif");
-            tombol.setAttribute("aria-pressed", "true");
-
-            tampilkanMenu();
-        });
-    });
-
-    cariMenu.addEventListener("input", tampilkanMenu);
-    urutkan.addEventListener("change", tampilkanMenu);
-
-    // ISI PILIHAN MENU PADA FORM
-    daftarMenu.forEach(function (menu) {
-
-        const option = document.createElement("option");
-
-        option.value = menu.id;
-        option.textContent =
-            menu.nama + " - " + formatRupiah(menu.harga);
-
-        pilihMenu.appendChild(option);
-    });
-
-    // HITUNG TOTAL
-    function hitungTotal() {
-
-        const idMenu = Number(pilihMenu.value);
-
-        const menu = daftarMenu.find(function (item) {
-            return item.id === idMenu;
-        });
-
-        const jumlah = Number(jumlahInput.value);
-
-        if (!menu || !Number.isInteger(jumlah) ||
-            jumlah < 1 || jumlah > 20) {
-            perkiraanTotal.textContent = formatRupiah(0);
-            return;
-        }
-
-        perkiraanTotal.textContent =
-            formatRupiah(menu.harga * jumlah);
-    }
-
-    pilihMenu.addEventListener("change", hitungTotal);
-    jumlahInput.addEventListener("input", hitungTotal);
-
-    // MENAMPILKAN RIWAYAT PESANAN
-    function tampilkanPesanan() {
-
-        tabelBody.innerHTML = "";
-
-        let total = 0;
-
-        tabelKosong.hidden = riwayatPesanan.length !== 0;
-
-        riwayatPesanan.forEach(function (pesanan) {
-
-            total += pesanan.total;
-
-            const baris = document.createElement("tr");
-
-            const data = [
-                pesanan.waktu,
-                pesanan.nama,
-                pesanan.menu,
-                pesanan.jumlah,
-                formatRupiah(pesanan.total),
-                pesanan.status
-            ];
-
-            data.forEach(function (nilai) {
-                const td = document.createElement("td");
-                td.textContent = nilai;
-                baris.appendChild(td);
-            });
-
-            const kolomAksi = document.createElement("td");
-
-            const tombolHapus = document.createElement("button");
-            tombolHapus.type = "button";
-            tombolHapus.textContent = "Hapus";
-            tombolHapus.className = "tombol-hapus";
-
-            tombolHapus.addEventListener("click", function () {
-                riwayatPesanan = riwayatPesanan.filter(function (item) {
-                    return item.id !== pesanan.id;
-                });
-
-                simpanPesanan();
-                tampilkanPesanan();
-            });
-
-            kolomAksi.appendChild(tombolHapus);
-            baris.appendChild(kolomAksi);
-
-            tabelBody.appendChild(baris);
-        });
-
-        totalSemua.textContent = formatRupiah(total);
-
-        jumlahPesanan.textContent =
-            riwayatPesanan.length + " pesanan";
-    }
-
-    // FORM PEMESANAN
-    formPesan.addEventListener("submit", function (event) {
-
-        event.preventDefault();
-
-        pesanGalat.hidden = true;
-        pesanSukses.hidden = true;
-
-        const nama = document.getElementById("nama").value.trim();
-        const wa = document.getElementById("wa").value.trim();
-        const idMenu = Number(pilihMenu.value);
-        const jumlah = Number(jumlahInput.value);
-        const catatan = document.getElementById("catatan").value.trim();
-
-        const menu = daftarMenu.find(function (item) {
-            return item.id === idMenu;
-        });
-
-        const cara = document.querySelector(
-            'input[name="cara"]:checked'
-        ).value;
-
-        let kesalahan = "";
-
-        if (nama.length < 3 || nama.length > 50) {
-            kesalahan = "Nama harus terdiri dari 3 sampai 50 karakter.";
-        } else if (!/^08[0-9]{8,11}$/.test(wa)) {
-            kesalahan = "Nomor WhatsApp harus diawali 08 dan terdiri dari 10-13 digit.";
-        } else if (!menu) {
-            kesalahan = "Silakan pilih menu terlebih dahulu.";
-        } else if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > 20) {
-            kesalahan = "Jumlah pesanan harus antara 1 sampai 20.";
-        } else if (catatan.length > 200) {
-            kesalahan = "Catatan maksimal 200 karakter.";
-        }
-
-        if (kesalahan) {
-            pesanGalat.textContent = kesalahan;
-            pesanGalat.hidden = false;
-            pesanGalat.focus();
-            return;
-        }
-
-        const pesananBaru = {
-            id: Date.now() + Math.random(),
-            waktu: new Date().toLocaleString("id-ID"),
-            nama: nama,
-            wa: wa,
-            menu: menu.nama,
-            jumlah: jumlah,
-            harga: menu.harga,
-            total: menu.harga * jumlah,
-            cara: cara,
-            catatan: catatan,
-            status: "Menunggu"
-        };
-
-        riwayatPesanan.push(pesananBaru);
-
-        simpanPesanan();
-        tampilkanPesanan();
-
-        pesanSukses.textContent =
-            "Pesanan berhasil disimpan! Total pembayaran: " +
-            formatRupiah(pesananBaru.total);
-
-        pesanSukses.hidden = false;
-
-        formPesan.reset();
-
-        pilihMenu.value = "";
-        jumlahInput.value = 1;
-
-        hitungTotal();
-
-        document.getElementById("pesanan-saya").scrollIntoView({
-            behavior: "smooth"
-        });
-    });
-
-    // KOSONGKAN SEMUA PESANAN
-    tombolKosongkan.addEventListener("click", function () {
-
-        if (riwayatPesanan.length === 0) {
-            alert("Belum ada pesanan untuk dihapus.");
-            return;
-        }
-
-        const yakin = confirm(
-            "Apakah kamu yakin ingin menghapus semua pesanan?"
-        );
-
-        if (yakin) {
-            riwayatPesanan = [];
-            simpanPesanan();
-            tampilkanPesanan();
-        }
-    });
-
-    // MODE GELAP
-    const tombolTema = document.querySelector(".tombol-tema");
-
-    if (localStorage.getItem("temaKopiBanua") === "gelap") {
-        document.body.classList.add("gelap");
-        tombolTema.textContent = "☀";
-    }
-
-    tombolTema.addEventListener("click", function () {
-
-        document.body.classList.toggle("gelap");
-
-        const gelap = document.body.classList.contains("gelap");
-
-        localStorage.setItem(
-            "temaKopiBanua",
-            gelap ? "gelap" : "terang"
-        );
-
-        tombolTema.textContent = gelap ? "☀" : "☾";
-        tombolTema.setAttribute("aria-pressed", String(gelap));
-    });
-
-    // NAVIGASI MOBILE
-    const tombolMenu = document.querySelector(".tombol-menu");
-    const menuUtama = document.getElementById("menu-utama");
-
-    tombolMenu.addEventListener("click", function () {
-
-        const terbuka = menuUtama.classList.toggle("terbuka");
-
-        tombolMenu.setAttribute("aria-expanded", String(terbuka));
-        tombolMenu.setAttribute(
-            "aria-label",
-            terbuka ? "Tutup navigasi" : "Buka navigasi"
-        );
-    });
-
-    menuUtama.querySelectorAll("a").forEach(function (link) {
-        link.addEventListener("click", function () {
-            menuUtama.classList.remove("terbuka");
-            tombolMenu.setAttribute("aria-expanded", "false");
-        });
-    });
-
-    // TAHUN OTOMATIS
-    document.getElementById("tahun").textContent =
-        new Date().getFullYear();
-
-    // JALANKAN SEMUA FITUR
-    tampilkanMenu();
+    // Baca data TERBARU dari localStorage, tambahkan pesanan baru, lalu simpan
+    const daftarTerbaru = ambilPesanan();
+    daftarTerbaru.push(pesananBaru);
+    simpanPesanan(daftarTerbaru);
+
+    formPesan.reset();
+    hitungPerkiraan();
     tampilkanPesanan();
-    hitungTotal();
 
+    if (pesanSukses) {
+      pesanSukses.textContent = `Terima kasih, ${nama}! Pesanan ${menu} (${jumlah}x) berhasil dikirim.`;
+      pesanSukses.hidden = false;
+    }
+  });
+}
+
+// --- 5. RIWAYAT PESANAN SAYA ---
+const tbodyPesanan = document.querySelector("#tabel-pesanan tbody");
+const totalSemuaEl = document.querySelector("#total-semua");
+const jumlahPesananEl = document.querySelector("#jumlah-pesanan");
+const tabelKosong = document.querySelector(".tabel-kosong");
+const tombolKosongkan = document.querySelector("#kosongkan");
+
+function tampilkanPesanan() {
+  if (!tbodyPesanan) return;
+  const semua = ambilPesanan();
+  tbodyPesanan.innerHTML = "";
+
+  let totalKeseluruhan = 0;
+
+  if (semua.length === 0) {
+    if (tabelKosong) tabelKosong.hidden = false;
+  } else {
+    if (tabelKosong) tabelKosong.hidden = true;
+
+    semua.forEach(function (p) {
+      totalKeseluruhan += Number(p.total || 0);
+      const baris = document.createElement("tr");
+      baris.innerHTML = `
+        <td>${p.waktu || "-"}</td>
+        <td></td>
+        <td>${p.menu}</td>
+        <td>${p.jumlah}</td>
+        <td>${formatRupiah(p.total)}</td>
+        <td>${p.status || "Baru"}</td>
+        <td>
+          <button type="button" class="tombol-hapus" data-id="${p.id}">Hapus</button>
+        </td>
+      `;
+      baris.children[1].textContent = p.nama;
+      tbodyPesanan.appendChild(baris);
+    });
+  }
+
+  if (totalSemuaEl) totalSemuaEl.textContent = formatRupiah(totalKeseluruhan);
+  if (jumlahPesananEl) jumlahPesananEl.textContent = `${semua.length} pesanan`;
+}
+
+if (tbodyPesanan) {
+  tbodyPesanan.addEventListener("click", function (e) {
+    if (!e.target.classList.contains("tombol-hapus")) return;
+    const id = e.target.dataset.id;
+    const sisa = ambilPesanan().filter((p) => String(p.id) !== String(id));
+    simpanPesanan(sisa);
+    tampilkanPesanan();
+  });
+}
+
+if (tombolKosongkan) {
+  tombolKosongkan.addEventListener("click", function () {
+    if (ambilPesanan().length === 0) return;
+    if (confirm("Kosongkan semua riwayat pesanan?")) {
+      simpanPesanan([]);
+      tampilkanPesanan();
+    }
+  });
+}
+
+// --- 6. SINKRONISASI OTOMATIS DENGAN DASHBOARD ADMIN ---
+window.addEventListener("storage", function (e) {
+  if (e.key === KUNCI_PESANAN) {
+    tampilkanPesanan();
+  }
+  if (e.key === KUNCI_PRODUK) {
+    isiPilihanMenu();
+    tampilkanMenu();
+  }
 });
+
+// --- 7. INISIALISASI HALAMAN ---
+const tahunEl = document.querySelector("#tahun");
+if (tahunEl) tahunEl.textContent = new Date().getFullYear();
+
+isiPilihanMenu();
+tampilkanMenu();
+hitungPerkiraan();
+tampilkanPesanan();
