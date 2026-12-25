@@ -2,31 +2,52 @@
 // KOPI BANUA ADMIN - js/admin.js
 // Satu berkas untuk dua halaman. Setiap bagian hanya berjalan
 // bila elemen miliknya ada di halaman yang sedang dibuka.
-// Bagian 1-3: Tabel dan Data (Pertemuan 11)
+// Bagian 1-3: Tabel dan Data (Pertemuan 11) + Memori Status Admin
 // Bagian 4-5: Modal dan Toast (Pertemuan 12)
 // Bagian 6: Form produk (Pertemuan 13)
 // Bagian 7-8: Mode gelap, progress (Pertemuan 14)
 // Bagian 9: Sinkronisasi & pemberitahuan pesanan baru
 // ============================================================
 
-// 1. Fungsi bantu (Pertemuan 11)
+// 1. Fungsi bantu (Pertemuan 11) + Memori Status Admin
 const KUNCI = "pesananKopiBanua"; // sama dengan kunci di etalase kopi-banua
+const KUNCI_STATUS_ADMIN = "statusAdminKopiBanua";
+
+function buatKunciPesanan(p) {
+  return String(p.id || `${p.nama}-${p.menu}-${p.waktu}-${p.total}`);
+}
+
+function ambilMemoriStatus() {
+  return JSON.parse(localStorage.getItem(KUNCI_STATUS_ADMIN)) || {};
+}
+
+function simpanMemoriStatus(memori) {
+  localStorage.setItem(KUNCI_STATUS_ADMIN, JSON.stringify(memori));
+}
 
 function ambilPesanan() {
   const data = JSON.parse(localStorage.getItem(KUNCI)) || [];
+  const memoriStatus = ambilMemoriStatus();
   let perluSimpan = false;
 
   const hasil = data.map(function (p, index) {
-    // Samakan status lama ("Menunggu" atau kosong) dari etalase menjadi "Baru"
-    if (!p.status || p.status === "Menunggu") {
-      p.status = "Baru";
-      perluSimpan = true;
-    }
-    // Pastikan setiap pesanan memiliki id unik agar bisa diproses/dihapus
+    // Pastikan setiap pesanan memiliki id unik
     if (!p.id) {
       p.id = Date.now() + index;
       perluSimpan = true;
     }
+
+    const kunciItem = buatKunciPesanan(p);
+
+    // Pertahankan status yang pernah disimpan Admin agar tidak tertimpa Etalase
+    if (memoriStatus[kunciItem] && p.status !== memoriStatus[kunciItem]) {
+      p.status = memoriStatus[kunciItem];
+      perluSimpan = true;
+    } else if (!p.status || p.status === "Menunggu") {
+      p.status = "Baru";
+      perluSimpan = true;
+    }
+
     return p;
   });
 
@@ -41,7 +62,7 @@ function simpanPesanan(daftar) {
 }
 
 function formatRupiah(angka) {
-  return "Rp " + angka.toLocaleString("id-ID");
+  return "Rp " + Number(angka || 0).toLocaleString("id-ID");
 }
 
 // Warna badge Bootstrap untuk setiap status pesanan
@@ -59,7 +80,7 @@ function isiStatistik() {
   const pelanggan = [];
 
   semua.forEach(function (p) {
-    pendapatan = pendapatan + p.total;
+    pendapatan = pendapatan + Number(p.total || 0);
     if (p.status === "Baru") baru = baru + 1;
     if (!pelanggan.includes(p.wa)) {
       pelanggan.push(p.wa);
@@ -90,7 +111,7 @@ function isiTabelPesanan() {
       <td>${p.menu}</td>
       <td class="text-end">${p.jumlah}</td>
       <td class="text-end text-nowrap">${formatRupiah(p.total)}</td>
-      <td><span class="badge text-bg-${warnaStatus[p.status]}">${p.status}</span></td>
+      <td><span class="badge text-bg-${warnaStatus[p.status] || "warning"}">${p.status}</span></td>
       <td class="text-end">
         <div class="btn-group btn-group-sm">
           <button type="button" class="btn btn-outline-primary" data-aksi="Diproses" data-id="${p.id}">Proses</button>
@@ -138,11 +159,17 @@ let idDihapus = null;
 
 function ubahStatus(id, statusBaru) {
   const semua = ambilPesanan();
+  const memoriStatus = ambilMemoriStatus();
+
   semua.forEach(function (p) {
     if (String(p.id) === String(id)) {
       p.status = statusBaru;
+      // Simpan ke memori khusus Admin agar tidak tertimpa oleh Etalase
+      memoriStatus[buatKunciPesanan(p)] = statusBaru;
     }
   });
+
+  simpanMemoriStatus(memoriStatus);
   simpanPesanan(semua);
   muatDashboard();
   beriTahu("Status pesanan menjadi " + statusBaru + ".");
@@ -166,9 +193,18 @@ if (isiTabel) {
   });
 
   document.querySelector("#konfirmasi-hapus").addEventListener("click", function () {
-    const sisa = ambilPesanan().filter(function (p) {
-      return String(p.id) !== String(idDihapus);
+    const semua = ambilPesanan();
+    const memoriStatus = ambilMemoriStatus();
+
+    const sisa = semua.filter(function (p) {
+      if (String(p.id) === String(idDihapus)) {
+        delete memoriStatus[buatKunciPesanan(p)];
+        return false;
+      }
+      return true;
     });
+
+    simpanMemoriStatus(memoriStatus);
     simpanPesanan(sisa);
     jumlahPesananSebelumnya = sisa.length;
     modalHapus.hide();
@@ -215,7 +251,7 @@ function tampilkanProduk() {
     const baris = document.createElement("tr");
     baris.innerHTML = `
       <td class="fw-semibold"></td>
-      <td><span class="badge text-bg-${warnaKategori[p.kategori]}">${p.kategori}</span></td>
+      <td><span class="badge text-bg-${warnaKategori[p.kategori] || "secondary"}">${p.kategori}</span></td>
       <td class="text-end text-nowrap">${formatRupiah(p.harga)}</td>
       <td class="text-end">
         <button type="button" class="btn btn-outline-danger btn-sm" data-urutan="${urutan}">Hapus</button>
