@@ -14,13 +14,26 @@ const KUNCI = "pesananKopiBanua"; // sama dengan kunci di etalase kopi-banua
 
 function ambilPesanan() {
   const data = JSON.parse(localStorage.getItem(KUNCI)) || [];
-  // Samakan status lama ("Menunggu" atau kosong) dari etalase menjadi "Baru"
-  return data.map(function (p) {
+  let perluSimpan = false;
+
+  const hasil = data.map(function (p, index) {
+    // Samakan status lama ("Menunggu" atau kosong) dari etalase menjadi "Baru"
     if (!p.status || p.status === "Menunggu") {
       p.status = "Baru";
+      perluSimpan = true;
+    }
+    // Pastikan setiap pesanan memiliki id unik agar bisa diproses/dihapus
+    if (!p.id) {
+      p.id = Date.now() + index;
+      perluSimpan = true;
     }
     return p;
   });
+
+  if (perluSimpan) {
+    simpanPesanan(hasil);
+  }
+  return hasil;
 }
 
 function simpanPesanan(daftar) {
@@ -126,7 +139,7 @@ let idDihapus = null;
 function ubahStatus(id, statusBaru) {
   const semua = ambilPesanan();
   semua.forEach(function (p) {
-    if (p.id === id) {
+    if (String(p.id) === String(id)) {
       p.status = statusBaru;
     }
   });
@@ -143,7 +156,7 @@ if (isiTabel) {
     const tombol = e.target.closest("button");
     if (!tombol) return;
 
-    const id = Number(tombol.dataset.id);
+    const id = tombol.dataset.id;
     if (tombol.dataset.aksi === "hapus") {
       idDihapus = id;
       modalHapus.show();
@@ -154,7 +167,7 @@ if (isiTabel) {
 
   document.querySelector("#konfirmasi-hapus").addEventListener("click", function () {
     const sisa = ambilPesanan().filter(function (p) {
-      return p.id !== idDihapus;
+      return String(p.id) !== String(idDihapus);
     });
     simpanPesanan(sisa);
     jumlahPesananSebelumnya = sisa.length;
