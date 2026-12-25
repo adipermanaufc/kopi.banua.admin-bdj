@@ -2,15 +2,14 @@
 // KOPI BANUA ADMIN - js/admin.js
 // Satu berkas untuk dua halaman. Setiap bagian hanya berjalan
 // bila elemen miliknya ada di halaman yang sedang dibuka.
-// Bagian 1-3: Tabel dan Data (Pertemuan 11) + Memori Status Admin
+// Bagian 1-3: Tabel dan data (Pertemuan 11)
 // Bagian 4-5: Modal dan Toast (Pertemuan 12)
 // Bagian 6: Form produk (Pertemuan 13)
 // Bagian 7-8: Mode gelap, progress (Pertemuan 14)
-// Bagian 9: Sinkronisasi & pemberitahuan pesanan baru
 // ============================================================
 
-// 1. Fungsi bantu (Pertemuan 11) + Memori Status Admin
-const KUNCI = "pesananKopiBanua"; // sama dengan kunci di etalase kopi-banua
+// 1. Fungsi bantu (Pertemuan 11)
+const KUNCI = "pesananKopiBanua";
 const KUNCI_STATUS_ADMIN = "statusAdminKopiBanua";
 
 function buatKunciPesanan(p) {
@@ -31,7 +30,6 @@ function ambilPesanan() {
   let perluSimpan = false;
 
   const hasil = data.map(function (p, index) {
-    // Pastikan setiap pesanan memiliki id unik
     if (!p.id) {
       p.id = Date.now() + index;
       perluSimpan = true;
@@ -39,7 +37,6 @@ function ambilPesanan() {
 
     const kunciItem = buatKunciPesanan(p);
 
-    // Pertahankan status yang pernah disimpan Admin agar tidak tertimpa Etalase
     if (memoriStatus[kunciItem] && p.status !== memoriStatus[kunciItem]) {
       p.status = memoriStatus[kunciItem];
       perluSimpan = true;
@@ -65,7 +62,6 @@ function formatRupiah(angka) {
   return "Rp " + Number(angka || 0).toLocaleString("id-ID");
 }
 
-// Warna badge Bootstrap untuk setiap status pesanan
 const warnaStatus = {
   "Baru": "warning",
   "Diproses": "info",
@@ -97,7 +93,7 @@ function isiStatistik() {
 const isiTabel = document.querySelector("#isi-tabel");
 
 function isiTabelPesanan() {
-  const semua = ambilPesanan().reverse(); // pesanan terbaru di atas
+  const semua = ambilPesanan().reverse();
   isiTabel.innerHTML = "";
 
   if (semua.length === 0) {
@@ -120,11 +116,11 @@ function isiTabelPesanan() {
         </div>
       </td>
     `;
-    baris.querySelector("td").textContent = p.nama; // isian pengguna: pakai textContent
+    baris.querySelector("td").textContent = p.nama;
     isiTabel.appendChild(baris);
   });
 
-  document.querySelector("#jumlah-pesanan").textContent = semua.length + " Pesanan";
+  document.querySelector("#jumlah-pesanan").textContent = semua.length + " pesanan";
 }
 
 function muatDashboard() {
@@ -137,15 +133,6 @@ let jumlahPesananSebelumnya = ambilPesanan().length;
 
 if (isiTabel) {
   muatDashboard();
-
-  // Pemberitahuan toast saat dashboard dibuka jika ada pesanan berstatus "Baru"
-  const jumlahBaru = ambilPesanan().filter(function (p) {
-    return p.status === "Baru";
-  }).length;
-
-  if (jumlahBaru > 0) {
-    beriTahu("Ada " + jumlahBaru + " pesanan baru masuk!");
-  }
 }
 
 // 4. Notifikasi singkat pesan toast (Pertemuan 12)
@@ -164,7 +151,6 @@ function ubahStatus(id, statusBaru) {
   semua.forEach(function (p) {
     if (String(p.id) === String(id)) {
       p.status = statusBaru;
-      // Simpan ke memori khusus Admin agar tidak tertimpa oleh Etalase
       memoriStatus[buatKunciPesanan(p)] = statusBaru;
     }
   });
@@ -178,7 +164,6 @@ function ubahStatus(id, statusBaru) {
 if (isiTabel) {
   const modalHapus = new bootstrap.Modal("#modalHapus");
 
-  // Satu penangan untuk semua tombol di dalam tabel (event delegation)
   isiTabel.addEventListener("click", function (e) {
     const tombol = e.target.closest("button");
     if (!tombol) return;
@@ -216,7 +201,6 @@ if (isiTabel) {
 // 6. Halaman produk (Pertemuan 13)
 const KUNCI_PRODUK = "produkKopiBanua";
 
-// Warna badge Bootstrap untuk setiap kategori
 const warnaKategori = {
   "Kopi": "primary",
   "Non-Kopi": "info",
@@ -257,7 +241,7 @@ function tampilkanProduk() {
         <button type="button" class="btn btn-outline-danger btn-sm" data-urutan="${urutan}">Hapus</button>
       </td>
     `;
-    baris.querySelector("td").textContent = p.nama; // isian pengguna: pakai textContent
+    baris.querySelector("td").textContent = p.nama;
     isiProduk.appendChild(baris);
   });
 
@@ -267,7 +251,6 @@ function tampilkanProduk() {
 if (isiProduk) {
   const formProduk = document.querySelector("#form-produk");
 
-  // Pola validasi Bootstrap: periksa, lalu tandai dengan class was-validated
   formProduk.addEventListener("submit", function (e) {
     e.preventDefault();
     if (!formProduk.checkValidity()) {
@@ -340,7 +323,7 @@ function isiProgress() {
   });
 }
 
-// 9. Sinkronisasi & pemberitahuan otomatis saat ada pesanan baru dari Etalase
+// Sinkronisasi otomatis saat ada pesanan baru dari Etalase
 window.addEventListener("storage", function (e) {
   if (e.key === KUNCI && isiTabel) {
     const sekarang = ambilPesanan();
